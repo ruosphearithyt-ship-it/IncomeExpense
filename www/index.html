@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>កត់ត្រា (ចំណូល-ចំណាយ) v8</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-top">
+      <div>
+        <h1>ប្រព័ន្ធកត់ត្រា (ចំណូល-ចំណាយ)</h1>
+        <p class="subtitle">Offline Android App • តម្រៀបថ្ងៃស្វ័យប្រវត្តិ &amp; Export Excel</p>
+      </div>
+      <div class="header-actions">
+        <button id="btnExportExcel" class="btn btn-excel" type="button">Export .xlsx</button>
+        <label class="btn btn-import" for="fileImportExcel">Import</label>
+        <input id="fileImportExcel" type="file" accept=".xlsx,.xls" hidden />
+      </div>
+    </div>
+
+    <nav class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-tab="ledger" type="button">កត់ត្រា</button>
+      <button class="tab-btn" data-tab="summary" type="button">សង្ខេបតាមមុខទំនិញ</button>
+      <button class="tab-btn" data-tab="prices" type="button">បញ្ជីតម្លៃទំនិញ</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: LEDGER -->
+    <section id="tab-ledger" class="tab-panel active">
+      <div class="summary-cards">
+        <div class="card card-income">
+          <span class="card-label">សរុបចំណូល</span>
+          <strong id="cardIncome" class="card-value">0 ៛</strong>
+        </div>
+        <div class="card card-expense">
+          <span class="card-label">សរុបចំណាយ</span>
+          <strong id="cardExpense" class="card-value">0 ៛</strong>
+        </div>
+        <div class="card card-profit">
+          <span class="card-label">ចំណេញសុទ្ធ</span>
+          <strong id="cardProfit" class="card-value">0 ៛</strong>
+        </div>
+      </div>
+
+      <form id="txForm" class="panel form-panel">
+        <div class="panel-header">
+          <h2>បញ្ចូលប្រតិបត្តិការថ្មី</h2>
+          <span id="livePreview" class="preview-badge">សរុប: 0 ៛</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="inpDate">កាលបរិច្ឆេទ</label>
+            <input id="inpDate" type="date" class="input-date-highlight" required />
+          </div>
+
+          <div class="field">
+            <label for="inpType">ប្រភេទ</label>
+            <select id="inpType" required>
+              <option value="ចំណូល">ចំណូល</option>
+              <option value="ចំណាយ">ចំណាយ</option>
+            </select>
+          </div>
+
+          <div class="field field-wide">
+            <label for="inpItem">ឈ្មោះទំនិញ</label>
+            <select id="inpItem" required></select>
+          </div>
+
+          <div class="field">
+            <label for="inpCode">កូដ (ស្វ័យប្រវត្តិ)</label>
+            <input id="inpCode" type="text" readonly />
+          </div>
+
+          <div class="field">
+            <label for="inpUnit">ឯកតា (ស្វ័យប្រវត្តិ)</label>
+            <input id="inpUnit" type="text" readonly />
+          </div>
+
+          <div class="field">
+            <label for="inpQty">បរិមាណ</label>
+            <input id="inpQty" type="number" min="0.01" step="any" placeholder="0" required />
+          </div>
+
+          <div class="field">
+            <label for="inpPrice">តម្លៃរាយ (៛)</label>
+            <input id="inpPrice" type="number" min="0" step="any" list="commonPricesList" placeholder="0" required />
+            <datalist id="commonPricesList"></datalist>
+          </div>
+
+          <div class="field field-wide">
+            <label for="inpNote">កំណត់សំគាល់ (ជំពាក់/ផ្សេងៗ)</label>
+            <input id="inpNote" type="text" placeholder="បញ្ចូលកំណត់សំគាល់..." />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">+ បញ្ចូល &amp; តម្រៀបថ្ងៃ</button>
+        </div>
+      </form>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>តារាងកត់ត្រា (<span id="txCount">0</span>)</h2>
+          <button id="btnResetSample" class="btn btn-ghost" type="button">ស្ដារទិន្នន័យដើម</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>កាលបរិច្ឆេទ</th>
+                <th>មុខទំនិញ</th>
+                <th>កូដ</th>
+                <th>ប្រភេទ</th>
+                <th class="num">បរិមាណ</th>
+                <th>ឯកតា</th>
+                <th class="num">តម្លៃរាយ</th>
+                <th class="num">ចំណូល (៛)</th>
+                <th class="num">ចំណាយ (៛)</th>
+                <th>សំគាល់</th>
+                <th>លុប</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="4"><strong>សរុប (TOTAL)</strong></td>
+                <td id="footQty" class="num"><strong>0</strong></td>
+                <td></td>
+                <td></td>
+                <td id="footIncome" class="num income-text"><strong>0 ៛</strong></td>
+                <td id="footExpense" class="num expense-text"><strong>0 ៛</strong></td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SUMMARY -->
+    <section id="tab-summary" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>តម្រងកាលបរិច្ឆេទ</h2>
+          <button id="btnClearFilter" class="btn btn-ghost" type="button">មើលទាំងអស់</button>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="filterStart">ចាប់ពីថ្ងៃទី</label>
+            <input id="filterStart" type="date" />
+          </div>
+          <div class="field">
+            <label for="filterEnd">ដល់ថ្ងៃទី</label>
+            <input id="filterEnd" type="date" />
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>ក្រាហ្វិកប្រៀបធៀប ចំណូល និង ចំណាយ</h2>
+        </div>
+        <div id="chartContainer" class="chart-wrap"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>តារាងសង្ខេបតាមកូដទំនិញ</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>កូដ</th>
+                <th>ឈ្មោះមុខទំនិញ</th>
+                <th>ឯកតា</th>
+                <th class="num">បរិមាណសរុប</th>
+                <th class="num">ចំណូលសរុប (៛)</th>
+                <th class="num">ចំណាយសរុប (៛)</th>
+                <th class="num">សមតុល្យសុទ្ធ (៛)</th>
+              </tr>
+            </thead>
+            <tbody id="summaryBody"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3"><strong>សរុបរួម</strong></td>
+                <td id="sumTotalQty" class="num"><strong>0</strong></td>
+                <td id="sumTotalIncome" class="num income-text"><strong>0 ៛</strong></td>
+                <td id="sumTotalExpense" class="num expense-text"><strong>0 ៛</strong></td>
+                <td id="sumTotalNet" class="num"><strong>0 ៛</strong></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PRICE LIST -->
+    <section id="tab-prices" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>បញ្ជីកំណត់កូដ និងតម្លៃទំនិញ (P01–P15)</h2>
+          <button id="btnSavePrices" class="btn btn-primary" type="button">រក្សាទុកបញ្ជីតម្លៃ</button>
+        </div>
+        <p class="hint">រក្សាកូដ P01..P15 ឲ្យនៅដដែល ហើយអាចកែឈ្មោះ ឯកតា និងតម្លៃរាយស្តង់ដារបាន។</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>កូដ (ហាមកែ)</th>
+                <th>ឈ្មោះមុខទំនិញ</th>
+                <th>ឯកតា</th>
+                <th class="num">តម្លៃស្តង់ដារ (៛)</th>
+              </tr>
+            </thead>
+            <tbody id="pricesBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

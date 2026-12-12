@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">កត់ត្រា ចំណូល-ចំណាយ</string>
+    <string name="title_activity_main">កត់ត្រា ចំណូល-ចំណាយ</string>
+    <string name="package_name">com.dara.khmerledger</string>
+    <string name="custom_url_scheme">com.dara.khmerledger</string>
+</resources>

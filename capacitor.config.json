@@ -1,0 +1,8 @@
+{
+  "appId": "com.dara.khmerledger",
+  "appName": "កត់ត្រា ចំណូល-ចំណាយ",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
