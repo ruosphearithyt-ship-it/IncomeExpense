@@ -50,8 +50,33 @@
     return val.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ៛";
   }
 
-  function formatDateDisplay(iso) {
-    if (!iso || typeof iso !== "string") return "";
+  function normalizeIsoDate(val) {
+    if (val instanceof Date && !Number.isNaN(val.getTime())) {
+      const y = val.getFullYear();
+      const m = String(val.getMonth() + 1).padStart(2, "0");
+      const d = String(val.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    const s = String(val || "").trim();
+    if (!s) return "";
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (dmy) {
+      return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+    }
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) {
+      const y = parsed.getFullYear();
+      const m = String(parsed.getMonth() + 1).padStart(2, "0");
+      const d = String(parsed.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    return s;
+  }
+
+  function formatDateDisplay(val) {
+    const iso = normalizeIsoDate(val);
+    if (!iso) return "";
     const parts = iso.split("-");
     if (parts.length !== 3) return iso;
     return parts[2] + "/" + parts[1] + "/" + parts[0];
@@ -62,7 +87,9 @@
   }
 
   function sortTransactions(list) {
-    return list.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    return list
+      .map((t) => ({ ...t, date: normalizeIsoDate(t.date) }))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   }
 
   function addTransactionToList(list, tx) {
@@ -249,6 +276,8 @@
       TYPE_EXPENSE,
       DEFAULT_PRICES,
       DEFAULT_TRANSACTIONS,
+      normalizeIsoDate,
+      formatDateDisplay,
       addTransactionToList,
       sortTransactions,
       computeSummary,
