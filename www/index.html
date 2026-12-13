@@ -14,6 +14,8 @@
         <p class="subtitle">Offline Android App • តម្រៀបថ្ងៃស្វ័យប្រវត្តិ &amp; Export Excel</p>
       </div>
       <div class="header-actions">
+        <span id="syncBadge" class="sync-badge">Local Only</span>
+        <button id="btnQuickSync" class="btn btn-sync" type="button" hidden>Sync</button>
         <button id="btnExportExcel" class="btn btn-excel" type="button">Export .xlsx</button>
         <label class="btn btn-import" for="fileImportExcel">Import</label>
         <input id="fileImportExcel" type="file" accept=".xlsx,.xls" hidden />
@@ -24,6 +26,7 @@
       <button class="tab-btn active" data-tab="ledger" type="button">កត់ត្រា</button>
       <button class="tab-btn" data-tab="summary" type="button">សង្ខេបតាមមុខទំនិញ</button>
       <button class="tab-btn" data-tab="prices" type="button">បញ្ជីតម្លៃទំនិញ</button>
+      <button class="tab-btn" data-tab="sync" type="button">ភ្ជាប់ Google Sheets</button>
     </nav>
   </header>
 
@@ -219,6 +222,32 @@
             </thead>
             <tbody id="pricesBody"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+    <!-- TAB 4: GOOGLE SHEETS SYNC -->
+    <section id="tab-sync" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>ភ្ជាប់ Google Sheets (Multi-Device Sync)</h2>
+        </div>
+        <p class="hint">បញ្ចូល Web App URL ពី Google Apps Script ដើម្បីឲ្យទូរស័ព្ទច្រើនគ្រឿងប្រើទិន្នន័យរួមគ្នាលើ Google Sheet តែមួយ។</p>
+
+        <div class="form-grid">
+          <div class="field field-wide">
+            <label for="inpSyncUrl">Google Apps Script Web App URL</label>
+            <input id="inpSyncUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <div class="field field-wide">
+            <label for="inpSyncKey">លេខកូដសម្ងាត់ (Sync Key - បើមាន)</label>
+            <input id="inpSyncKey" type="text" placeholder="ទុកទទេបើមិនបានដាក់ SYNC_KEY" />
+          </div>
+        </div>
+
+        <div class="sync-actions">
+          <button id="btnSaveSync" class="btn btn-primary" type="button">រក្សាទុក &amp; ទាញទិន្នន័យ (Pull)</button>
+          <button id="btnPushLocal" class="btn btn-excel" type="button">រុញទិន្នន័យក្នុងម៉ាស៊ីនឡើង Sheet</button>
+          <button id="btnDisconnectSync" class="btn btn-ghost" type="button">ផ្តាច់ការភ្ជាប់</button>
         </div>
       </div>
     </section>

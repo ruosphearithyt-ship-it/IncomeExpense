@@ -4,6 +4,12 @@
   const TYPE_INCOME = "ចំណូល";
   const TYPE_EXPENSE = "ចំណាយ";
   const STORAGE_KEY = "khmer_ledger_v8_state";
+  const SYNC_CFG_KEY = "khmer_ledger_v8_sync_cfg";
+
+  function genId() {
+    if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+    return "tx-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+  }
 
   const DEFAULT_PRICES = [
     { code: "P01", name: "ទឹកដបតូច (500ml)", unit: "យួរ", price: 2000 },
@@ -73,7 +79,7 @@
     if (!Number.isFinite(qty) || qty <= 0) throw new Error("សូមបញ្ចូលបរិមាណធំជាង 0។");
     if (!Number.isFinite(price) || price < 0) throw new Error("សូមបញ្ចូលតម្លៃរាយត្រឹមត្រូវ។");
 
-    return sortTransactions([...list, { date, itemName, type, qty, price, note }]);
+    return sortTransactions([...list, { id: tx.id || genId(), date, itemName, type, qty, price, note }]);
   }
 
   function computeSummary(transactions, prices, startDate, endDate) {
@@ -253,19 +259,35 @@
   if (typeof document === "undefined") return;
 
   // --- Browser / Capacitor UI ---
+  function loadSyncConfig() {
+    try {
+      const raw = localStorage.getItem(SYNC_CFG_KEY);
+      if (raw) {
+        const cfg = JSON.parse(raw);
+        return { url: String(cfg.url || "").trim(), key: String(cfg.key || "").trim() };
+      }
+    } catch (_) {}
+    return { url: "", key: "" };
+  }
+
+  function saveSyncConfig(cfg) {
+    localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg));
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.prices) && Array.isArray(parsed.transactions)) {
+          parsed.transactions = parsed.transactions.map((t) => ({ id: t.id || genId(), ...t }));
           return parsed;
         }
       }
     } catch (_) {}
     return {
       prices: clone(DEFAULT_PRICES),
-      transactions: sortTransactions(clone(DEFAULT_TRANSACTIONS))
+      transactions: sortTransactions(clone(DEFAULT_TRANSACTIONS).map((t) => ({ id: genId(), ...t })))
     };
   }
 
@@ -273,9 +295,79 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
+  let syncCfg = loadSyncConfig();
   let state = loadState();
 
   const el = (id) => document.getElementById(id);
+
+  function setSyncStatus(text, kind) {
+    const badge = el("syncBadge");
+    if (!badge) return;
+    badge.textContent = text;
+    badge.className = "sync-badge" + (kind ? " " + kind : "");
+    const btn = el("btnQuickSync");
+    if (btn) btn.hidden = !syncCfg.url;
+  }
+
+  function applyCloudPayload(data) {
+    if (Array.isArray(data.prices) && data.prices.length > 0) {
+      state.prices = data.prices;
+    }
+    if (Array.isArray(data.transactions)) {
+      state.transactions = sortTransactions(data.transactions);
+    }
+    saveState();
+    renderItemDropdown();
+    renderLedger();
+    renderSummary();
+    renderPrices();
+  }
+
+  async function pullFromCloud(silent) {
+    if (!syncCfg.url) {
+      setSyncStatus("Local Only", "");
+      return false;
+    }
+    setSyncStatus("កំពុង Sync...", "");
+    try {
+      const sep = syncCfg.url.includes("?") ? "&" : "?";
+      const url = syncCfg.key ? `${syncCfg.url}${sep}key=${encodeURIComponent(syncCfg.key)}` : syncCfg.url;
+      const res = await fetch(url, { method: "GET", redirect: "follow" });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Sync failed");
+      applyCloudPayload(data);
+      setSyncStatus("Synced ✓", "ok");
+      if (!silent) showToast("បានទាញទិន្នន័យពី Google Sheets!");
+      return true;
+    } catch (err) {
+      setSyncStatus("Sync Error", "err");
+      if (!silent) showToast("Sync Error: " + (err.message || err));
+      return false;
+    }
+  }
+
+  async function pushToCloud(payload) {
+    if (!syncCfg.url) return false;
+    setSyncStatus("កំពុង Sync...", "");
+    try {
+      const body = JSON.stringify({ ...payload, key: syncCfg.key });
+      const res = await fetch(syncCfg.url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body,
+        redirect: "follow"
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Sync failed");
+      applyCloudPayload(data);
+      setSyncStatus("Synced ✓", "ok");
+      return true;
+    } catch (err) {
+      setSyncStatus("Sync Error", "err");
+      showToast("Cloud Sync Error: " + (err.message || err));
+      return false;
+    }
+  }
 
   function showToast(msg) {
     const t = el("toast");
@@ -538,10 +630,11 @@
           showToast("រកមិនឃើញទិន្នន័យត្រឹមត្រូវក្នុងឯកសារ Excel ទេ។");
           return;
         }
-        state.transactions = sortTransactions(imported);
+        state.transactions = sortTransactions(imported.map((t) => ({ id: genId(), ...t })));
         saveState();
         renderLedger();
         renderSummary();
+        pushToCloud({ action: "replaceAll", transactions: state.transactions });
         showToast(`បាននាំចូល ${imported.length} ប្រតិបត្តិការ!`);
       } catch (err) {
         showToast("Import Error: " + err.message);
@@ -577,20 +670,23 @@
     el("txForm").addEventListener("submit", (e) => {
       e.preventDefault();
       try {
-        state.transactions = addTransactionToList(state.transactions, {
+        const newTx = {
+          id: genId(),
           date: el("inpDate").value,
           itemName: el("inpItem").value,
           type: el("inpType").value,
-          qty: el("inpQty").value,
-          price: el("inpPrice").value,
-          note: el("inpNote").value
-        });
+          qty: Number(el("inpQty").value),
+          price: Number(el("inpPrice").value),
+          note: el("inpNote").value.trim()
+        };
+        state.transactions = addTransactionToList(state.transactions, newTx);
         saveState();
         el("inpQty").value = "";
         el("inpNote").value = "";
         updateLivePreview();
         renderLedger();
         renderSummary();
+        pushToCloud({ action: "add", tx: newTx });
         showToast("បានបញ្ចូល និងតម្រៀបតាមថ្ងៃរួចរាល់!");
       } catch (err) {
         showToast(err.message);
@@ -601,18 +697,23 @@
       const btn = e.target.closest(".btn-del");
       if (!btn) return;
       const idx = Number(btn.dataset.idx);
+      const removed = state.transactions[idx];
       state.transactions.splice(idx, 1);
       saveState();
       renderLedger();
       renderSummary();
+      if (removed && removed.id) {
+        pushToCloud({ action: "delete", id: removed.id });
+      }
       showToast("បានលុបទិន្នន័យ។");
     });
 
     el("btnResetSample").addEventListener("click", () => {
-      state.transactions = sortTransactions(clone(DEFAULT_TRANSACTIONS));
+      state.transactions = sortTransactions(clone(DEFAULT_TRANSACTIONS).map((t) => ({ id: genId(), ...t })));
       saveState();
       renderLedger();
       renderSummary();
+      pushToCloud({ action: "replaceAll", transactions: state.transactions });
       showToast("បានស្ដារទិន្នន័យគំរូដើម។");
     });
 
@@ -633,7 +734,56 @@
       saveState();
       renderItemDropdown();
       renderSummary();
+      pushToCloud({ action: "savePrices", prices: state.prices });
       showToast("បានរក្សាទុកបញ្ជីតម្លៃទំនិញ!");
+    });
+
+    el("inpSyncUrl").value = syncCfg.url;
+    el("inpSyncKey").value = syncCfg.key;
+    if (syncCfg.url) {
+      pullFromCloud(true);
+    } else {
+      setSyncStatus("Local Only", "");
+    }
+
+    el("btnQuickSync").addEventListener("click", () => pullFromCloud(false));
+
+    el("btnSaveSync").addEventListener("click", () => {
+      syncCfg = {
+        url: el("inpSyncUrl").value.trim(),
+        key: el("inpSyncKey").value.trim()
+      };
+      saveSyncConfig(syncCfg);
+      if (!syncCfg.url) {
+        setSyncStatus("Local Only", "");
+        showToast("សូមបញ្ចូល Web App URL ជាមុនសិន។");
+        return;
+      }
+      pullFromCloud(false);
+    });
+
+    el("btnPushLocal").addEventListener("click", async () => {
+      syncCfg = {
+        url: el("inpSyncUrl").value.trim(),
+        key: el("inpSyncKey").value.trim()
+      };
+      saveSyncConfig(syncCfg);
+      if (!syncCfg.url) {
+        showToast("សូមបញ្ចូល Web App URL ជាមុនសិន។");
+        return;
+      }
+      const ok1 = await pushToCloud({ action: "savePrices", prices: state.prices });
+      const ok2 = await pushToCloud({ action: "replaceAll", transactions: state.transactions });
+      if (ok1 && ok2) showToast("បានរុញទិន្នន័យទាំងអស់ឡើង Google Sheets!");
+    });
+
+    el("btnDisconnectSync").addEventListener("click", () => {
+      syncCfg = { url: "", key: "" };
+      saveSyncConfig(syncCfg);
+      el("inpSyncUrl").value = "";
+      el("inpSyncKey").value = "";
+      setSyncStatus("Local Only", "");
+      showToast("បានផ្តាច់ការភ្ជាប់ Google Sheets។");
     });
 
     el("btnExportExcel").addEventListener("click", exportToExcel);
