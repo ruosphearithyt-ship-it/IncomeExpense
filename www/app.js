@@ -109,6 +109,28 @@
     return sortTransactions([...list, { id: tx.id || genId(), date, itemName, type, qty, price, note }]);
   }
 
+  function updateTransactionInList(list, tx) {
+    const id = String(tx.id || "").trim();
+    const date = normalizeIsoDate(tx.date);
+    const itemName = String(tx.itemName || "").trim();
+    const type = String(tx.type || "").trim();
+    const qty = Number(tx.qty);
+    const price = Number(tx.price);
+    const note = String(tx.note || "").trim();
+
+    if (!id) throw new Error("រកមិនឃើញលេខសម្គាល់ប្រតិបត្តិការ។");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("សូមជ្រើសរើសកាលបរិច្ឆេទត្រឹមត្រូវ។");
+    if (!itemName) throw new Error("សូមជ្រើសរើសឈ្មោះទំនិញ។");
+    if (type !== TYPE_INCOME && type !== TYPE_EXPENSE) throw new Error("សូមជ្រើសរើសប្រភេទ ចំណូល ឬ ចំណាយ។");
+    if (!Number.isFinite(qty) || qty <= 0) throw new Error("សូមបញ្ចូលបរិមាណធំជាង 0។");
+    if (!Number.isFinite(price) || price < 0) throw new Error("សូមបញ្ចូលតម្លៃរាយត្រឹមត្រូវ។");
+
+    const updated = list.map((item) =>
+      String(item.id) === id ? { id, date, itemName, type, qty, price, note } : item
+    );
+    return sortTransactions(updated);
+  }
+
   function computeSummary(transactions, prices, startDate, endDate) {
     const s = startDate ? String(startDate).trim() : "";
     const e = endDate ? String(endDate).trim() : "";
@@ -279,6 +301,7 @@
       normalizeIsoDate,
       formatDateDisplay,
       addTransactionToList,
+      updateTransactionInList,
       sortTransactions,
       computeSummary,
       buildExcelWorkbook
@@ -479,6 +502,9 @@
       totalExp += exp;
 
       const tr = document.createElement("tr");
+      tr.dataset.idx = String(idx);
+      tr.style.cursor = "pointer";
+      tr.title = "ចុច ២ ដងដើម្បីកែប្រែ";
       tr.innerHTML = `
         <td>${formatDateDisplay(tx.date)}</td>
         <td>${tx.itemName}</td>
@@ -521,6 +547,9 @@
       tNet += r.net;
 
       const tr = document.createElement("tr");
+      tr.dataset.idx = String(idx);
+      tr.style.cursor = "pointer";
+      tr.title = "ចុច ២ ដងដើម្បីកែប្រែ";
       tr.innerHTML = `
         <td><strong>${r.code}</strong></td>
         <td>${r.name}</td>
@@ -579,6 +608,9 @@
     tbody.innerHTML = "";
     state.prices.forEach((p, idx) => {
       const tr = document.createElement("tr");
+      tr.dataset.idx = String(idx);
+      tr.style.cursor = "pointer";
+      tr.title = "ចុច ២ ដងដើម្បីកែប្រែ";
       tr.innerHTML = `
         <td><strong>${p.code}</strong></td>
         <td><input class="price-input" data-idx="${idx}" data-field="name" value="${p.name}" /></td>
@@ -704,11 +736,45 @@
     el("inpQty").addEventListener("input", updateLivePreview);
     el("inpPrice").addEventListener("input", updateLivePreview);
 
-    el("txForm").addEventListener("submit", (e) => {
+    let editingId = null;
+
+    function cancelEdit() {
+      editingId = null;
+      el("formTitle").textContent = "បញ្ចូលប្រតិបត្តិការថ្មី";
+      el("btnSubmitTx").textContent = "+ បញ្ចូល & តម្រៀបថ្ងៃ";
+      el("btnCancelEdit").hidden = true;
+      el("inpQty").value = "";
+      el("inpNote").value = "";
+      updateLivePreview();
+    }
+
+    function startEditTransaction(idx) {
+      const tx = state.transactions[idx];
+      if (!tx) return;
+      editingId = tx.id;
+      el("inpDate").value = normalizeIsoDate(tx.date);
+      el("inpItem").value = tx.itemName;
+      syncSelectedItemDetails(false);
+      el("inpType").value = tx.type;
+      el("inpQty").value = tx.qty;
+      el("inpPrice").value = tx.price;
+      el("inpNote").value = tx.note || "";
+      updateLivePreview();
+
+      el("formTitle").textContent = "កែប្រែប្រតិបត្តិការ";
+      el("btnSubmitTx").textContent = "រក្សាទុកការកែប្រែ";
+      el("btnCancelEdit").hidden = false;
+      el("txForm").scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast("កំពុងកែប្រែទិន្នន័យ — កែរួចចុច រក្សាទុកការកែប្រែ");
+    }
+
+    el("btnCancelEdit").addEventListener("click", cancelEdit);
+
+    el("txForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
-        const newTx = {
-          id: genId(),
+        const txData = {
+          id: editingId || genId(),
           date: el("inpDate").value,
           itemName: el("inpItem").value,
           type: el("inpType").value,
@@ -716,15 +782,29 @@
           price: Number(el("inpPrice").value),
           note: el("inpNote").value.trim()
         };
-        state.transactions = addTransactionToList(state.transactions, newTx);
-        saveState();
-        el("inpQty").value = "";
-        el("inpNote").value = "";
-        updateLivePreview();
-        renderLedger();
-        renderSummary();
-        pushToCloud({ action: "add", tx: newTx });
-        showToast("បានបញ្ចូល និងតម្រៀបតាមថ្ងៃរួចរាល់!");
+
+        if (editingId) {
+          state.transactions = updateTransactionInList(state.transactions, txData);
+          saveState();
+          cancelEdit();
+          renderLedger();
+          renderSummary();
+          const ok = await pushToCloud({ action: "update", tx: txData });
+          if (!ok && syncCfg.url) {
+            await pushToCloud({ action: "replaceAll", transactions: state.transactions });
+          }
+          showToast("បានកែប្រែទិន្នន័យរួចរាល់!");
+        } else {
+          state.transactions = addTransactionToList(state.transactions, txData);
+          saveState();
+          el("inpQty").value = "";
+          el("inpNote").value = "";
+          updateLivePreview();
+          renderLedger();
+          renderSummary();
+          pushToCloud({ action: "add", tx: txData });
+          showToast("បានបញ្ចូល និងតម្រៀបតាមថ្ងៃរួចរាល់!");
+        }
       } catch (err) {
         showToast(err.message);
       }
@@ -735,6 +815,7 @@
       if (!btn) return;
       const idx = Number(btn.dataset.idx);
       const removed = state.transactions[idx];
+      if (removed && removed.id === editingId) cancelEdit();
       state.transactions.splice(idx, 1);
       saveState();
       renderLedger();
@@ -743,6 +824,34 @@
         pushToCloud({ action: "delete", id: removed.id });
       }
       showToast("បានលុបទិន្នន័យ។");
+    });
+
+    // Desktop double-click to edit row
+    el("ledgerBody").addEventListener("dblclick", (e) => {
+      if (e.target.closest(".btn-del")) return;
+      const tr = e.target.closest("tr[data-idx]");
+      if (!tr) return;
+      startEditTransaction(Number(tr.dataset.idx));
+    });
+
+    // Mobile double-tap to edit row
+    let lastTapTime = 0;
+    let lastTapIdx = null;
+    el("ledgerBody").addEventListener("touchend", (e) => {
+      if (e.target.closest(".btn-del")) return;
+      const tr = e.target.closest("tr[data-idx]");
+      if (!tr) return;
+      const now = Date.now();
+      const idx = tr.dataset.idx;
+      if (lastTapIdx === idx && now - lastTapTime < 350) {
+        e.preventDefault();
+        lastTapTime = 0;
+        lastTapIdx = null;
+        startEditTransaction(Number(idx));
+      } else {
+        lastTapTime = now;
+        lastTapIdx = idx;
+      }
     });
 
     el("btnResetSample").addEventListener("click", () => {

@@ -157,6 +157,26 @@ function doPost(e) {
         String(tx.note || ""),
         now
       ]);
+    } else if (action === "update" && body.tx && body.tx.id) {
+      const tx = body.tx;
+      const targetId = String(tx.id);
+      const now = new Date().toISOString();
+      const vals = wsTx.getDataRange().getValues();
+      for (let i = 1; i < vals.length; i++) {
+        if (String(vals[i][0]) === targetId) {
+          wsTx.getRange(i + 1, 1, 1, 8).setValues([[
+            targetId,
+            String(tx.date || ""),
+            String(tx.itemName || ""),
+            String(tx.type || ""),
+            Number(tx.qty) || 0,
+            Number(tx.price) || 0,
+            String(tx.note || ""),
+            now
+          ]]);
+          break;
+        }
+      }
     } else if (action === "delete" && body.id) {
       const targetId = String(body.id);
       const vals = wsTx.getDataRange().getValues();
