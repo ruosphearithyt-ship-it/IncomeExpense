@@ -516,7 +516,10 @@
         <td class="num income-text">${inc ? formatMoney(inc) : "-"}</td>
         <td class="num expense-text">${exp ? formatMoney(exp) : "-"}</td>
         <td>${tx.note || ""}</td>
-        <td><button class="btn btn-del" data-idx="${idx}" type="button">លុប</button></td>
+        <td>
+          <button class="btn btn-ghost btn-edit" data-idx="${idx}" type="button" style="padding:4px 8px;font-size:12px;margin-right:4px;">កែ</button>
+          <button class="btn btn-del" data-idx="${idx}" type="button">លុប</button>
+        </td>
       `;
       tbody.appendChild(tr);
     });
@@ -811,6 +814,11 @@
     });
 
     el("ledgerBody").addEventListener("click", (e) => {
+      const editBtn = e.target.closest(".btn-edit");
+      if (editBtn) {
+        startEditTransaction(Number(editBtn.dataset.idx));
+        return;
+      }
       const btn = e.target.closest(".btn-del");
       if (!btn) return;
       const idx = Number(btn.dataset.idx);
@@ -828,7 +836,7 @@
 
     // Desktop double-click to edit row
     el("ledgerBody").addEventListener("dblclick", (e) => {
-      if (e.target.closest(".btn-del")) return;
+      if (e.target.closest(".btn-del, .btn-edit")) return;
       const tr = e.target.closest("tr[data-idx]");
       if (!tr) return;
       startEditTransaction(Number(tr.dataset.idx));
@@ -838,12 +846,12 @@
     let lastTapTime = 0;
     let lastTapIdx = null;
     el("ledgerBody").addEventListener("touchend", (e) => {
-      if (e.target.closest(".btn-del")) return;
+      if (e.target.closest(".btn-del, .btn-edit")) return;
       const tr = e.target.closest("tr[data-idx]");
       if (!tr) return;
       const now = Date.now();
       const idx = tr.dataset.idx;
-      if (lastTapIdx === idx && now - lastTapTime < 350) {
+      if (lastTapIdx === idx && now - lastTapTime < 450) {
         e.preventDefault();
         lastTapTime = 0;
         lastTapIdx = null;
