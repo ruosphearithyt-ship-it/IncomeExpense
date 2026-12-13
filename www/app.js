@@ -323,6 +323,16 @@
     renderPrices();
   }
 
+  async function parseCloudResponse(res) {
+    const text = await res.text();
+    if (text.trim().startsWith("<")) {
+      throw new Error("Google Apps Script មិនទាន់កំណត់ 'Who has access: Anyone' ឬ URL មិនត្រឹមត្រូវ។");
+    }
+    const data = JSON.parse(text);
+    if (!data.ok) throw new Error(data.error || "Sync failed");
+    return data;
+  }
+
   async function pullFromCloud(silent) {
     if (!syncCfg.url) {
       setSyncStatus("Local Only", "");
@@ -333,8 +343,7 @@
       const sep = syncCfg.url.includes("?") ? "&" : "?";
       const url = syncCfg.key ? `${syncCfg.url}${sep}key=${encodeURIComponent(syncCfg.key)}` : syncCfg.url;
       const res = await fetch(url, { method: "GET", redirect: "follow" });
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error || "Sync failed");
+      const data = await parseCloudResponse(res);
       applyCloudPayload(data);
       setSyncStatus("Synced ✓", "ok");
       if (!silent) showToast("បានទាញទិន្នន័យពី Google Sheets!");
@@ -357,8 +366,7 @@
         body,
         redirect: "follow"
       });
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error || "Sync failed");
+      const data = await parseCloudResponse(res);
       applyCloudPayload(data);
       setSyncStatus("Synced ✓", "ok");
       return true;
