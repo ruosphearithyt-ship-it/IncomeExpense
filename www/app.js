@@ -859,15 +859,6 @@
       }
     });
 
-    el("btnResetSample").addEventListener("click", () => {
-      state.transactions = sortTransactions(clone(DEFAULT_TRANSACTIONS).map((t) => ({ id: genId(), ...t })));
-      saveState();
-      renderLedger();
-      renderSummary();
-      pushToCloud({ action: "replaceAll", transactions: state.transactions });
-      showToast("បានស្ដារទិន្នន័យគំរូដើម។");
-    });
-
     el("filterStart").addEventListener("change", renderSummary);
     el("filterEnd").addEventListener("change", renderSummary);
     el("btnClearFilter").addEventListener("click", () => {
