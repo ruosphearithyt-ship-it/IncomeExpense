@@ -20,6 +20,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font-family: "Khmer OS Battambang", "Noto Sans Khmer", system-ui, -apple-system, sans-serif;

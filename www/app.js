@@ -550,9 +550,6 @@
       tNet += r.net;
 
       const tr = document.createElement("tr");
-      tr.dataset.idx = String(idx);
-      tr.style.cursor = "pointer";
-      tr.title = "ចុច ២ ដងដើម្បីកែប្រែ";
       tr.innerHTML = `
         <td><strong>${r.code}</strong></td>
         <td>${r.name}</td>
